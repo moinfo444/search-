@@ -3469,5 +3469,62 @@ dataLayer.push({
   runAnalysis(false);
 })();
 </script>
+
+<script>
+/* ==== Phase 1: Live postMessage Bridge from Store Radar ==== */
+(function () {
+  function applyRadarPayload(data) {
+    if (!data || data.type !== 'RADAR_FILL_ANALYZER') return;
+    var pInput = document.getElementById('productInput');
+    var sInput = document.getElementById('storeUrlInput');
+    var sTabInput = document.getElementById('storeTabUrlInput');
+    var cSelect = document.getElementById('countrySelect');
+
+    function fireInput(el, val) {
+      if (!el || !val) return;
+      el.value = val;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      try {
+        el.style.transition = 'box-shadow 0.3s ease';
+        el.style.boxShadow = '0 0 0 3px rgba(16, 185, 129, 0.45)';
+        setTimeout(function () { el.style.boxShadow = ''; }, 1800);
+      } catch (e) {}
+    }
+
+    if (data.productName) fireInput(pInput, data.productName);
+    if (data.storeUrl) {
+      fireInput(sInput, data.storeUrl);
+      fireInput(sTabInput, data.storeUrl);
+    }
+    if (data.market && cSelect) {
+      var opts = Array.prototype.slice.call(cSelect.options || []);
+      var map = { SA: ['SA', 'السعودية'], AE: ['AE', 'الإمارات'], KW: ['KW', 'الكويت'], EG: ['EG', 'مصر'] };
+      var targets = map[data.market] || [data.market];
+      var match = opts.find(function (o) {
+        return targets.some(function (t) {
+          return (o.value || '').toUpperCase() === t || (o.textContent || '').indexOf(t) !== -1;
+        });
+      });
+      if (match) {
+        cSelect.value = match.value;
+        cSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }
+    if (pInput && data.productName) {
+      try { pInput.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+    }
+    try {
+      window.parent.postMessage({ type: 'RADAR_FILL_ACK', productName: data.productName || '', storeUrl: data.storeUrl || '' }, '*');
+    } catch (e) {}
+  }
+
+  window.addEventListener('message', function (ev) {
+    if (ev && ev.data && ev.data.type === 'RADAR_FILL_ANALYZER') {
+      applyRadarPayload(ev.data);
+    }
+  });
+})();
+</script>
 </body>
 </html>
