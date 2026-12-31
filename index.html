@@ -13,7 +13,7 @@ article.buy{border-color:#14855a}article.test{border-color:#d69a12}
 footer{text-align:center;padding:20px;font-size:14px}
 </style></head><body>
 <header><h1>رادار منتجات مكتبة التوفير</h1><div>برنامج محمد للبرمجيات</div></header>
-<main><p id="info">جاري التحميل</p>
+<main><p><input id="order" placeholder="اكتب أمرك، مثال: منتجات رمضان أقل من 50 ريال" style="font:inherit;padding:8px;width:100%;box-sizing:border-box"></p><p><button id="run">أعطني تقريراً الآن</button> <button onclick="print()">طباعة / PDF</button></p><p id="msg" role="status"></p><p id="info">جاري التحميل</p>
 <select id="cat" aria-label="القسم"></select> <button id="csv">تنزيل Excel (CSV)</button>
 <div id="list"></div></main>
 <footer>© جميع الحقوق محفوظة: محمد عبد الحميد حسن</footer>
@@ -23,8 +23,19 @@ const e=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;
 const verdict=p=>p.score>=75&&Object.keys(p.votes).length>1?["buy","اطلب كمية تجريبية"]:p.score>=65?["test","ادرسه أولاً"]:["","انتظر"];
 function draw(){$("list").innerHTML=D.products.filter(p=>!$("cat").value||p.category==$("cat").value).map(p=>{const[c,t]=verdict(p);
 return `<article class="${c}"><div class="n">${p.score}</div><div><h2>${e(p.name)}</h2><p><b>${t}</b>، رشحه ${Object.keys(p.votes).map(e).join(" و")}</p><p>${e(p.reason)}</p><p>المخاطرة: ${e(p.risk)}</p><p>السعر: ${e(p.price)} ريال، الهامش: ${e(p.margin)}</p><a target="_blank" href="https://www.google.com/search?tbm=shop&gl=sa&q=${encodeURIComponent(p.name)}">تحقق من السوق</a></div></article>`}).join("")||"<p>لا توجد نتائج بعد. شغّل daily-research من تبويب Actions.</p>"}
-fetch("data.json?"+Date.now()).then(r=>r.json()).then(d=>{D=d;$("info").textContent=d.date?`آخر تحديث: ${d.date}، شارك: ${d.used.join("، ")}${d.failed.length?"، تعذر: "+d.failed.join("، "):""}`:"لم يعمل البحث بعد";
-$("cat").innerHTML='<option value="">كل الأقسام</option>'+[...new Set(d.products.map(p=>p.category))].map(c=>`<option>${e(c)}</option>`).join("");draw()}).catch(()=>$("info").textContent="تعذر قراءة data.json");
+const repo=location.hostname.split(".")[0]+"/"+location.pathname.split("/")[1],API="https://api.github.com/repos/"+repo;
+const read=()=>fetch(API+"/contents/data.json?t="+Date.now(),{headers:{Accept:"application/vnd.github.raw+json"}}).then(r=>r.ok?r:fetch("data.json?"+Date.now())).then(r=>r.json());
+function show(d){D=d;$("info").textContent=d.date?`آخر تحديث: ${d.date}، شارك: ${d.used.join("، ")}${d.failed.length?"، تعذر: "+d.failed.join("، "):""}`:"لم يعمل البحث بعد";
+$("cat").innerHTML='<option value="">كل الأقسام</option>'+[...new Set(d.products.map(p=>p.category))].map(c=>`<option>${e(c)}</option>`).join("");if(d.errors&&d.errors.length)$("info").textContent+=" | الأخطاء: "+d.errors.join("، ");if(d.order)$("info").textContent+=" | الأمر: "+d.order;draw()}
+read().then(show).catch(()=>$("info").textContent="تعذر قراءة data.json");
+$("run").onclick=async()=>{let k;try{k=localStorage.getItem("radar_token")}catch{}
+k=k||prompt("الصق رمز GitHub (يحفظ في هذا المتصفح فقط)");if(!k)return;$("run").disabled=true;
+const stop=t=>{$("msg").textContent=t;$("run").disabled=false};
+try{const r=await fetch(API+"/actions/workflows/daily.yml/dispatches",{method:"POST",headers:{Authorization:"Bearer "+k.trim()},body:JSON.stringify({ref:"main",inputs:{order:$("order").value}})});
+if(!r.ok){try{localStorage.removeItem("radar_token")}catch{}return stop("تعذر التشغيل، رقم الخطأ "+r.status+(r.status==404?": ملف daily.yml غير موجود أو الرمز بلا صلاحية":": تحقق من الرمز"))}
+try{localStorage.setItem("radar_token",k)}catch{}
+const old=D.time;let n=0;$("msg").textContent="جاري إعداد التقرير، انتظر دقيقة أو أكثر";
+const timer=setInterval(async()=>{n++;const d=await read().catch(()=>null);if(d&&d.time!==old){clearInterval(timer);show(d);stop("التقرير جاهز")}else if(n>=15){clearInterval(timer);stop("تأخر التقرير، افتح تبويب Actions وانظر الخطأ")}},20000)}catch{stop("تعذر الاتصال بـ GitHub")}};
 $("cat").onchange=draw;
 $("csv").onclick=()=>{const rows=[["المنتج","القسم","الدرجة","السعر","الهامش","السبب","المخاطرة"],...D.products.map(p=>[p.name,p.category,p.score,p.price,p.margin,p.reason,p.risk])];
 const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(v=>`"${String(v??"").replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')}"`).join(",")).join("\n")],{type:"text/csv"}));a.download="products.csv";a.click()};
